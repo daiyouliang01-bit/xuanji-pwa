@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#0d0c0a" />
+<script>
+/* 主题预绘：手动选择优先，否则跟随系统（在样式表加载前设置，避免闪烁） */
+(function(){var t=null;try{t=localStorage.getItem('xuanxue.theme');}catch(e){}
+if(t!=='light'&&t!=='dark'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}
+document.documentElement.dataset.theme=t;})();</script>
+<link rel="manifest" href="manifest.json" />
+<!-- iOS：加到主屏幕后的图标与全屏体验 -->
+<link rel="apple-touch-icon" href="icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="玄机" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<title>玄机 · 国学玄学小程序</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<!-- 背景墨晕 + 太极水印（纯装饰，不参与交互） -->
+<div class="bg-layer" aria-hidden="true">
+  <div class="ink-blob b1"></div>
+  <div class="ink-blob b2"></div>
+  <div class="ink-blob b3"></div>
+</div>
+<svg class="taiji-mark" aria-hidden="true" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#d4af6a" stroke-width="1.2"/>
+  <path d="M50,4 A46,46 0 0,1 50,96 A23,23 0 0,1 50,50 A23,23 0 0,0 50,4 Z" fill="#d4af6a"/>
+  <circle cx="50" cy="27" r="7" fill="#0d0c0a"/>
+  <circle cx="50" cy="73" r="7" fill="#d4af6a"/>
+</svg>
+<div class="notice" id="notice">※ 本应用内容均属中华民俗文化演示，仅供娱乐与传统文化研习，非科学论断，不构成任何现实决策建议。<button id="notice-x" aria-label="关闭">×</button></div>
+<div class="phone">
+  <!-- 左侧竖排导航（苹果侧边栏风） -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">玄</div>
+    </div>
+    <nav class="nav">
+      <button class="tab active" data-mod="today"><span class="ico">今</span><span class="lbl">今日</span></button>
+      <button class="tab" data-mod="suanming"><span class="ico">命</span><span class="lbl">算命</span></button>
+      <button class="tab" data-mod="kanxiang"><span class="ico">相</span><span class="lbl">看相</span></button>
+      <button class="tab" data-mod="fengshui"><span class="ico">风</span><span class="lbl">风水</span></button>
+      <button class="tab" data-mod="quzi"><span class="ico">字</span><span class="lbl">取字</span></button>
+      <button class="tab" data-mod="jiemeng"><span class="ico">梦</span><span class="lbl">解梦</span></button>
+      <button class="tab" data-mod="xiaoji"><span class="ico">安</span><span class="lbl">消灾</span></button>
+      <button class="tab" data-mod="zhan"><span class="ico">占</span><span class="lbl">问卦</span></button>
+      <button class="tab" data-mod="xin"><span class="ico">心</span><span class="lbl">气质</span></button>
+    </nav>
+    <div class="side-foot">民俗<br/>文化</div>
+  </aside>
+
+  <!-- 右侧主区 -->
+  <div class="main">
+    <header class="app-header">
+      <button class="theme-toggle" id="theme-toggle" aria-label="切换明暗">日</button>
+      <div class="title-row"><span class="seal" aria-hidden="true">玄</span><div class="title">玄機</div></div>
+      <div class="subtitle">看相 · 看风水 · 算命 · 取字 · 解梦 · 消灾</div>
+    </header>
+
+    <main id="content" class="screen"><!-- 模块内容由 app.js 渲染 --></main>
+  </div>
+</div>
+
+<div class="disclaimer">※ 本应用所有内容均属中华民俗文化演示，仅供娱乐与传统文化研习，非科学论断，不代表任何宿命论观点。</div>
+
+<!-- 问事对话面板挂载点（由 app.js 注入） -->
+<div id="ask-root"></div>
+
+<!-- 推理结果弹窗挂载点（由 app.js 注入内容，带推算特效） -->
+<div id="reason-modal-root"></div>
+
+<!-- 可视化 / 视觉模型（CDN，加载失败自动降级） -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+
+<!-- PWA Service Worker 注册（仅 HTTPS/localhost 生效；失败静默） -->
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+}
+</script>
+<!-- 「添加到主屏幕」引导（Chrome 原生提示 / iOS 手动引导） -->
+<script src="js/install.js" defer></script>
+
+<!-- 数据引导：优先后端 API（PostgreSQL 实时）；失败回退本地分片（PWA/纯静态可用）
+     大表（解梦 4892 / 案例 10600）不进首屏，按需通过 window.ensureData() 加载 -->
+<script>
+(function () {
+  function loadScript(src) {
+    return new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = s.onerror = resolve;
+      document.head.appendChild(s);
+    });
+  }
+  window.loadScript = loadScript;
+
+  // 按需加载大表：API 模式走检索接口，静态模式加载分片 js。
+  // 保持 window.DB 引用不变，已初始化的 Reasoner 也能立即看到新数据。
+  window.ensureData = async function (keys) {
+    await Promise.all(keys.map(async (k) => {
+      if (window.DB[k] && window.DB[k].length) return;
+      if (window.__DB_SOURCE === 'api') {
+        try {
+          const url = k === 'dream' ? '/api/dreams?limit=20000' : '/api/cases?limit=50000';
+          const j = await fetch(url, { cache: 'no-store' }).then((r) => r.json());
+          window.DB[k] = (k === 'dream' ? j.dreams : j.cases) || [];
+        } catch (err) { console.warn('[数据] 载入 ' + k + ' 失败：', err.message); }
+      } else {
+        await loadScript('js/data-' + k + '.js');
+      }
+    }));
+    return window.DB;
+  };
+})();
+
+(async function bootstrap() {
+  try {
+    const res = await fetch('/api/db', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    window.DB = await res.json();
+    window.__DB_SOURCE = 'api';
+    console.log('[数据] 后端 API（PostgreSQL 实时）· 大表按需检索');
+  } catch (e) {
+    console.warn('[数据] API 不可用，回退本地分片：', e.message);
+    window.DB = {};
+    await window.loadScript('js/data-core.js');   // 仅基础库 171KB
+    window.__DB_SOURCE = 'local';
+    console.log('[数据] 本地基础库就绪（解梦/案例按需加载）');
+  }
+  // 依赖 window.DB 的子脚本按顺序加载
+  for (const f of ['js/bazi.js', 'js/reasoning.js', 'js/najia.js', 'js/mbti.js', 'js/wuge.js', 'js/app.js']) {
+    await new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = f; s.onload = s.onerror = resolve;
+      document.head.appendChild(s);
+    });
+  }
+})();
+</script>
+</body>
+</html>
